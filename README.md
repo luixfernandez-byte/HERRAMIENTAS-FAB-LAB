@@ -1,3 +1,3 @@
 # Herramientas Fab Lab
 
-- [Calculadora de cortes para madera curvada](calculadora-madera-curvada/index.html): calcula el número, el paso y la posición de los cortes (kerf) para doblar una tabla en curva.
+- [Curvado de madera](https://luixfernandez-byte.github.io/HERRAMIENTAS-FAB-LAB/curvado-madera/): cortes kerf para doblar tableros, con descarga de DXF para Aspire. ([código](curvado-madera/index.html))
