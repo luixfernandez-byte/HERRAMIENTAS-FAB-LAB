@@ -74,12 +74,10 @@ footer{max-width:1200px;margin:0 auto;padding:0 32px 32px;font-size:12px;color:#
     <label>Tipo de madera
       <select id="mat" style="width:100%;margin-top:6px;padding:9px 10px;border:1.5px solid #000;background:#fff;color:#000;font:inherit;font-size:16px;border-radius:0">
         <option value="mdf">MDF</option>
-        <option value="alistonado">Tablero alistonado</option>
+        <option value="alistonado">Tablero alistonado / madera maciza (genérico)</option>
         <option value="chopo">Contrachapado de chopo</option>
         <option value="abedul">Contrachapado de abedul</option>
         <option value="osb">OSB</option>
-        <option value="pino">Pino macizo</option>
-        <option value="roble">Roble macizo</option>
       </select>
       <div class="hint">Define el grosor restante recomendado. Valores orientativos.</div>
     </label>
@@ -156,12 +154,10 @@ const $ = id => document.getElementById(id);
 const f = (x, n = 1) => x.toFixed(n).replace('.', ',');
 const MATS = {
   mdf: { name: 'MDF', minT: 4 },
-  alistonado: { name: 'tablero alistonado', minT: 3 },
+  alistonado: { name: 'tablero alistonado o madera maciza', minT: 3 },
   chopo: { name: 'contrachapado de chopo', minT: 3 },
   abedul: { name: 'contrachapado de abedul', minT: 3 },
   osb: { name: 'OSB', minT: 4 },
-  pino: { name: 'pino macizo', minT: 4 },
-  roble: { name: 'roble macizo', minT: 5 }
 };
 let lastText = '';
 let lastDxf = null;
