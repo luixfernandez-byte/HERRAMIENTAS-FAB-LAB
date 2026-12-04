@@ -90,6 +90,24 @@ footer{max-width:1200px;margin:0 auto;padding:0 32px 32px;font-size:12px;color:#
       <div class="hint">La capa que queda entera y hace de bisagra.</div>
     </label>
 
+    <h2 class="sec">Tablero</h2>
+
+    <label>Largo del tablero <span class="u">mm</span>
+      <input id="L" type="number" inputmode="decimal" value="600" step="any">
+      <div class="hint">En la dirección en la que se dobla (los cortes van de lado a lado).</div>
+    </label>
+
+    <label>Ancho del tablero <span class="u">mm</span>
+      <input id="Wb" type="number" inputmode="decimal" value="300" step="any">
+      <div class="hint">Largo de cada línea de corte.</div>
+    </label>
+
+    <label>Inicio de los cortes <span class="u">mm desde el borde</span>
+      <input id="off" type="number" inputmode="decimal" placeholder="Vacío = centrado" step="any">
+      <div class="hint">Déjalo vacío para centrar la curva en el tablero.</div>
+    </label>
+
+    <button id="dxf">Descargar DXF (para Aspire)</button>
     <button class="ghost" id="copy" style="background:#fff;color:#000;border:1.5px solid #000">Copiar medidas</button>
   </div>
 
@@ -113,7 +131,12 @@ footer{max-width:1200px;margin:0 auto;padding:0 32px 32px;font-size:12px;color:#
     </div>
 
     <div class="sec">
-      <h2>Plantilla a escala real (vista superior)</h2>
+      <h2>Tablero (vista superior, lo que va en el DXF)</h2>
+      <div class="plan"><svg id="board" role="img" aria-label="Vista superior del tablero con los cortes"></svg></div>
+    </div>
+
+    <div class="sec">
+      <h2>Detalle de los cortes (vista lateral)</h2>
       <div class="plan"><svg id="plan" role="img" aria-label="Plantilla de cortes"></svg></div>
     </div>
 
@@ -121,7 +144,7 @@ footer{max-width:1200px;margin:0 auto;padding:0 32px 32px;font-size:12px;color:#
       <h2>Posiciones de corte</h2>
       <div class="tablewrap">
         <table>
-          <thead><tr><th>Corte</th><th>Posición desde el inicio (mm)</th></tr></thead>
+          <thead><tr><th>Corte</th><th>Desde el borde (mm)</th><th>Eje del corte (mm)</th></tr></thead>
           <tbody id="pos"></tbody>
         </table>
       </div>
@@ -146,6 +169,7 @@ const MATS = {
   roble: { name: 'roble macizo', minT: 5 }
 };
 let lastText = '';
+let lastDxf = null;
 
 function calc() {
   const R = parseFloat($('R').value);
@@ -153,11 +177,14 @@ function calc() {
   const w = parseFloat($('w').value);
   const T = parseFloat($('T').value);
   const t = parseFloat($('t').value);
+  const L = parseFloat($('L').value);
+  const Wb = parseFloat($('Wb').value);
+  const offIn = $('off').value.trim() === '' ? null : parseFloat($('off').value);
   const msg = $('msg');
-  const vals = [R, A, w, T, t];
+  const vals = [R, A, w, T, t, L, Wb];
 
-  if (vals.some(isNaN) || R <= 0 || A <= 0 || w <= 0 || T <= 0 || t < 0) {
-    msg.innerHTML = '<strong>Introduce valores válidos.</strong> Radio, ángulo, kerf y grosor deben ser mayores que cero.';
+  if (vals.some(isNaN) || R <= 0 || A <= 0 || w <= 0 || T <= 0 || t < 0 || L <= 0 || Wb <= 0 || (offIn !== null && (isNaN(offIn) || offIn < 0))) {
+    msg.innerHTML = '<strong>Introduce valores válidos.</strong> Radio, ángulo, kerf, grosor, largo y ancho deben ser mayores que cero.';
     clear();
     return;
   }
@@ -175,6 +202,9 @@ function calc() {
   const p = w + R * th;              // paso entre cortes
   const zone = N * p;
   const close = th / thIdeal * 100;
+  const extent = (N - 1) * p + w;     // del borde del primer corte al final del último
+  const x0 = offIn === null ? (L - extent) / 2 : offIn;
+  const fits = x0 >= 0 && x0 + extent <= L + 1e-9;
 
   $('kN').textContent = N;
   $('kP').textContent = f(p, 2);
@@ -187,6 +217,10 @@ function calc() {
   let html = t < mat.minT
     ? '<strong>Grosor restante bajo para ' + mat.name + ' (mínimo orientativo ' + mat.minT + ' mm).</strong> Puede romperse al doblar. Considera dejar más madera entera.'
     : 'Se usan <strong>' + N + ' cortes</strong> con paso de <strong>' + f(p, 2) + ' mm</strong>. Cada corte se cierra al doblar la madera.';
+  if (!fits) {
+    html = '<strong>Los cortes no caben en el tablero.</strong> La zona de cortes mide ' + f(extent, 0) +
+      ' mm y empieza a ' + f(x0, 0) + ' mm del borde; el tablero mide ' + f(L, 0) + ' mm. Aumenta el largo o cambia el inicio.';
+  }
   msg.innerHTML = html;
 
   drawCurve(R, A, T, d, N, th);
@@ -209,14 +243,75 @@ function calc() {
 
   // Tabla de posiciones y texto para copiar
   let rows = '';
-  lastText = 'Corte\tPosición (mm)\n';
+  const cuts = [];
+  lastText = 'Tablero ' + f(L, 0) + ' x ' + f(Wb, 0) + ' mm\nCorte\tDesde el borde (mm)\tEje (mm)\n';
   for (let i = 0; i < N; i++) {
-    const x = i * p;
-    rows += '<tr><td>' + (i + 1) + '</td><td>' + f(x, 2) + '</td></tr>';
-    lastText += (i + 1) + '\t' + f(x, 2) + '\n';
+    const x = x0 + i * p;
+    cuts.push(x);
+    rows += '<tr><td>' + (i + 1) + '</td><td>' + f(x, 2) + '</td><td>' + f(x + w / 2, 2) + '</td></tr>';
+    lastText += (i + 1) + '\t' + f(x, 2) + '\t' + f(x + w / 2, 2) + '\n';
   }
   $('pos').innerHTML = rows;
+
+  drawBoard(L, Wb, w, cuts, fits);
+  lastDxf = fits ? { L, Wb, w, d, cuts } : null;
+  $('dxf').disabled = !fits;
+  $('dxf').style.opacity = fits ? 1 : 0.4;
 }
+
+// Vista superior del tablero (lo mismo que va en el DXF)
+function drawBoard(L, Wb, w, cuts, fits) {
+  const fs = Math.max(L, Wb) * 0.035, sw = Math.max(L, Wb) * 0.002, m = fs * 1.2;
+  const svg = $('board');
+  svg.setAttribute('viewBox', (-m) + ' ' + (-m) + ' ' + (L + 2 * m) + ' ' + (Wb + 2 * m + fs * 2));
+  let s = '<rect x="0" y="0" width="' + L + '" height="' + Wb + '" fill="#f2f2f2" stroke="#000" stroke-width="' + sw * 1.5 + '"/>';
+  cuts.forEach(x => {
+    s += '<rect x="' + x + '" y="0" width="' + w + '" height="' + Wb + '" fill="' + (fits ? '#000' : '#999') + '"/>';
+  });
+  s += '<text x="0" y="' + (Wb + fs * 1.6) + '" font-size="' + fs + '" font-weight="900">' +
+       f(L, 0) + ' × ' + f(Wb, 0) + ' mm · ' + cuts.length + ' cortes</text>';
+  svg.innerHTML = s;
+}
+
+// DXF R12 (mm): capa TABLERO = contorno, CORTES = eje de cada corte, CORTES_ANCHO = ranura con su ancho
+function makeDxf(o) {
+  const out = [];
+  const g = (c, v) => out.push(String(c), String(v));
+  const num = v => (Math.round(v * 10000) / 10000).toString();
+  const rect = (layer, x, y, wd, ht) => {
+    g(0, 'POLYLINE'); g(8, layer); g(66, 1); g(10, 0); g(20, 0); g(30, 0); g(70, 1);
+    [[x, y], [x + wd, y], [x + wd, y + ht], [x, y + ht]].forEach(([px, py]) => {
+      g(0, 'VERTEX'); g(8, layer); g(10, num(px)); g(20, num(py)); g(30, 0);
+    });
+    g(0, 'SEQEND'); g(8, layer);
+  };
+  const layers = [['TABLERO', 7], ['CORTES', 1], ['CORTES_ANCHO', 5]];
+  g(0, 'SECTION'); g(2, 'HEADER'); g(9, '$ACADVER'); g(1, 'AC1009'); g(9, '$MEASUREMENT'); g(70, 1); g(0, 'ENDSEC');
+  g(0, 'SECTION'); g(2, 'TABLES'); g(0, 'TABLE'); g(2, 'LAYER'); g(70, layers.length);
+  layers.forEach(([n, c]) => { g(0, 'LAYER'); g(2, n); g(70, 0); g(62, c); g(6, 'CONTINUOUS'); });
+  g(0, 'ENDTAB'); g(0, 'ENDSEC');
+  g(0, 'SECTION'); g(2, 'ENTITIES');
+  rect('TABLERO', 0, 0, o.L, o.Wb);
+  o.cuts.forEach(x => {
+    const cx = x + o.w / 2;
+    g(0, 'LINE'); g(8, 'CORTES'); g(10, num(cx)); g(20, 0); g(30, 0); g(11, num(cx)); g(21, num(o.Wb)); g(31, 0);
+    rect('CORTES_ANCHO', x, 0, o.w, o.Wb);
+  });
+  g(0, 'ENDSEC'); g(0, 'EOF');
+  return out.join('\r\n') + '\r\n';
+}
+
+$('dxf').addEventListener('click', () => {
+  if (!lastDxf) return;
+  const blob = new Blob([makeDxf(lastDxf)], { type: 'application/dxf' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'cortes_' + Math.round(lastDxf.L) + 'x' + Math.round(lastDxf.Wb) + '_prof' + String(lastDxf.d).replace('.', ',') + 'mm.dxf';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
 
 // Dibujo de la pieza doblada: radio interior R, ángulo A, grosor T
 function drawCurve(R, A, T, d, N, th) {
@@ -273,6 +368,10 @@ function drawCurve(R, A, T, d, N, th) {
 
 function clear() {
   $('curve').innerHTML = '';
+  $('board').innerHTML = '';
+  lastDxf = null;
+  $('dxf').disabled = true;
+  $('dxf').style.opacity = 0.4;
   ['kN', 'kP', 'kTh', 'kD', 'kZone', 'kClose'].forEach(id => $(id).textContent = '–');
   $('pos').innerHTML = '';
   lastText = '';
