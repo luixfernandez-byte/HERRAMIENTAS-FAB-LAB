@@ -53,7 +53,23 @@ footer{max-width:1200px;margin:0 auto;padding:0 32px 32px;font-size:12px;color:#
 
 <main>
   <div class="form">
-    <h2>Datos</h2>
+    <h2>Tablero</h2>
+
+    <label>Largo del tablero <span class="u">mm</span>
+      <input id="L" type="number" inputmode="decimal" value="600" step="any">
+      <div class="hint">En la dirección en la que se dobla (los cortes van de lado a lado).</div>
+    </label>
+
+    <label>Ancho del tablero <span class="u">mm</span>
+      <input id="Wb" type="number" inputmode="decimal" value="300" step="any">
+      <div class="hint">Largo de cada línea de corte.</div>
+    </label>
+
+    <label>Grosor del tablero <span class="u">mm</span>
+      <input id="T" type="number" inputmode="decimal" value="18" step="any">
+    </label>
+
+    <h2 class="sec">Curva</h2>
 
     <label>Tipo de madera
       <select id="mat" style="width:100%;margin-top:6px;padding:9px 10px;border:1.5px solid #000;background:#fff;color:#000;font:inherit;font-size:16px;border-radius:0">
@@ -79,22 +95,6 @@ footer{max-width:1200px;margin:0 auto;padding:0 32px 32px;font-size:12px;color:#
     <label>Ancho de corte (kerf) <span class="u">mm</span>
       <input id="w" type="number" inputmode="decimal" value="1.5" step="any">
       <div class="hint">Lo que mide tu sierra o fresa.</div>
-    </label>
-
-    <label>Grosor de la madera <span class="u">mm</span>
-      <input id="T" type="number" inputmode="decimal" value="18" step="any">
-    </label>
-
-    <h2 class="sec">Tablero</h2>
-
-    <label>Largo del tablero <span class="u">mm</span>
-      <input id="L" type="number" inputmode="decimal" value="600" step="any">
-      <div class="hint">En la dirección en la que se dobla (los cortes van de lado a lado).</div>
-    </label>
-
-    <label>Ancho del tablero <span class="u">mm</span>
-      <input id="Wb" type="number" inputmode="decimal" value="300" step="any">
-      <div class="hint">Largo de cada línea de corte.</div>
     </label>
 
     <label>Inicio de los cortes <span class="u">mm desde el borde</span>
