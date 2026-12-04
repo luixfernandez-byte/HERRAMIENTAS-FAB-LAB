@@ -108,6 +108,11 @@ footer{max-width:1200px;margin:0 auto;padding:0 32px 32px;font-size:12px;color:#
     <div class="msg" id="msg"></div>
 
     <div class="sec">
+      <h2>Vista de la curva</h2>
+      <div class="plan"><svg id="curve" role="img" aria-label="Simulación de la pieza doblada"></svg></div>
+    </div>
+
+    <div class="sec">
       <h2>Plantilla a escala real (vista superior)</h2>
       <div class="plan"><svg id="plan" role="img" aria-label="Plantilla de cortes"></svg></div>
     </div>
@@ -184,6 +189,8 @@ function calc() {
     : 'Se usan <strong>' + N + ' cortes</strong> con paso de <strong>' + f(p, 2) + ' mm</strong>. Cada corte se cierra al doblar la madera.';
   msg.innerHTML = html;
 
+  drawCurve(R, A, T, d, N, th);
+
   // Plantilla SVG (mm reales)
   const W = zone + 45, H = T + 26;
   let svg = '<svg viewBox="-10 -8 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg">';
@@ -211,7 +218,61 @@ function calc() {
   $('pos').innerHTML = rows;
 }
 
+// Dibujo de la pieza doblada: radio interior R, ángulo A, grosor T
+function drawCurve(R, A, T, d, N, th) {
+  const a = Math.min(A, 359.9) * Math.PI / 180;
+  const p0 = -Math.PI / 2, p1 = p0 + a, mid = (p0 + p1) / 2;
+  const P = (r, ph) => [r * Math.cos(ph), -r * Math.sin(ph)];
+  const tan = ph => [-Math.sin(ph), -Math.cos(ph)];
+  const add = (q, v, k) => [q[0] + v[0] * k, q[1] + v[1] * k];
+  const n = v => v[0].toFixed(2) + ' ' + v[1].toFixed(2);
+  const L = Math.max(R * 0.5, 40);           // tramos rectos a cada lado
+  const ro = R + T, lg = a > Math.PI ? 1 : 0;
+  const t0 = tan(p0), t1 = tan(p1);
+  const iS = P(R, p0), iE = P(R, p1), oS = P(ro, p0), oE = P(ro, p1);
+  const iSt = add(iS, t0, -L), oSt = add(oS, t0, -L), iEt = add(iE, t1, L), oEt = add(oE, t1, L);
+
+  // Caja de dibujo
+  const pts = [iSt, oSt, iEt, oEt, [0, 0]];
+  for (let k = 0; k <= 48; k++) pts.push(P(ro, p0 + a * k / 48));
+  const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const span = Math.max(x1 - x0, y1 - y0), m = span * 0.08, fs = span * 0.04, sw = span * 0.004;
+  const svg = $('curve');
+  svg.setAttribute('viewBox', (x0 - m) + ' ' + (y0 - m) + ' ' + (x1 - x0 + 2 * m) + ' ' + (y1 - y0 + 2 * m));
+
+  let s = '';
+  // Pieza
+  s += '<path d="M' + n(iSt) + ' L' + n(iS) + ' A' + R + ' ' + R + ' 0 ' + lg + ' 0 ' + n(iE) + ' L' + n(iEt) +
+       ' L' + n(oEt) + ' L' + n(oE) + ' A' + ro + ' ' + ro + ' 0 ' + lg + ' 1 ' + n(oS) + ' L' + n(oSt) +
+       ' Z" fill="#e6e6e6" stroke="#000" stroke-width="' + sw * 1.5 + '"/>';
+  // Capa que queda entera (bisagra)
+  const rh = R + d, hS = P(rh, p0), hE = P(rh, p1);
+  s += '<path d="M' + n(add(hS, t0, -L)) + ' L' + n(hS) + ' A' + rh + ' ' + rh + ' 0 ' + lg + ' 0 ' + n(hE) +
+       ' L' + n(add(hE, t1, L)) + '" fill="none" stroke="#000" stroke-width="' + sw + '" stroke-dasharray="' + sw * 3 + '"/>';
+  // Cortes (cerrados al doblar)
+  for (let i = 0; i < N; i++) {
+    const ph = p0 + (i + 0.5) * th;
+    if (ph > p1) break;
+    s += '<line x1="' + n(P(R, ph)).replace(' ', '" y1="') + '" x2="' + n(P(rh, ph)).replace(' ', '" y2="') +
+         '" stroke="#000" stroke-width="' + sw * 1.2 + '"/>';
+  }
+  // Centro, radios y ángulo
+  const dash = ' stroke="#000" stroke-width="' + sw + '" stroke-dasharray="' + sw * 4 + ' ' + sw * 3 + '"';
+  s += '<line x1="0" y1="0" x2="' + iS[0] + '" y2="' + iS[1] + '"' + dash + '/>';
+  s += '<line x1="0" y1="0" x2="' + iE[0] + '" y2="' + iE[1] + '"' + dash + '/>';
+  s += '<line x1="0" y1="0" x2="' + P(R, mid)[0] + '" y2="' + P(R, mid)[1] + '" stroke="#000" stroke-width="' + sw * 1.5 + '"/>';
+  s += '<circle cx="0" cy="0" r="' + sw * 3 + '" fill="#000"/>';
+  const ra = R * 0.28;
+  s += '<path d="M' + n(P(ra, p0)) + ' A' + ra + ' ' + ra + ' 0 ' + lg + ' 0 ' + n(P(ra, p1)) + '" fill="none" stroke="#000" stroke-width="' + sw * 1.5 + '"/>';
+  const txt = (q, str) => '<text x="' + q[0] + '" y="' + q[1] + '" font-size="' + fs + '" font-weight="900" text-anchor="middle" dominant-baseline="middle" paint-order="stroke" stroke="#fff" stroke-width="' + fs * 0.25 + '">' + str + '</text>';
+  s += txt(P(R * 0.68, mid + 0.12), 'R ' + f(R, 0));
+  s += txt(P(ra + fs * 1.6, mid - 0.15), f(A, 0) + '°');
+  svg.innerHTML = s;
+}
+
 function clear() {
+  $('curve').innerHTML = '';
   ['kN', 'kP', 'kTh', 'kD', 'kZone', 'kClose'].forEach(id => $(id).textContent = '–');
   $('pos').innerHTML = '';
   lastText = '';
