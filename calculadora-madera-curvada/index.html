@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Calculadora de cortes para madera curvada</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#000;font-family:system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;line-height:1.45}
+header{border-bottom:3px solid #000;padding:24px 32px}
+h1{margin:0;font-size:26px;font-weight:800;letter-spacing:-.01em}
+header p{margin:6px 0 0;color:#333}
+main{display:grid;grid-template-columns:minmax(280px,380px) 1fr;max-width:1200px;margin:0 auto}
+@media(max-width:820px){main{grid-template-columns:1fr}}
+.form{padding:24px 32px;border-right:1px solid #000}
+@media(max-width:820px){.form{border-right:0;border-bottom:1px solid #000}}
+.res{padding:24px 32px}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.14em;margin:0 0 14px;font-weight:800}
+h2+*{margin-top:0}
+.sec{margin-top:28px}
+label{display:block;font-weight:800;font-size:14px;margin-top:16px}
+label .u{font-weight:400;color:#444;margin-left:4px}
+input{width:100%;margin-top:6px;padding:9px 10px;border:1.5px solid #000;background:#fff;color:#000;font:inherit;font-size:16px;border-radius:0}
+input:focus{outline:3px solid #000;outline-offset:1px}
+.hint{font-size:12px;color:#444;margin-top:4px}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);border:1.5px solid #000}
+.kpi{padding:14px 16px;border-right:1px solid #000;border-bottom:1px solid #000}
+.kpi:nth-child(3n){border-right:0}
+.kpi:nth-last-child(-n+3){border-bottom:0}
+.kpi b{display:block;font-size:30px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1.1;margin-top:4px}
+.kpi small{font-size:11px;text-transform:uppercase;letter-spacing:.1em;font-weight:800}
+.kpi em{display:block;font-style:normal;font-size:12px;color:#444;margin-top:2px}
+.msg{border:2px solid #000;padding:12px 14px;margin-top:18px;font-size:14px}
+.msg strong{font-weight:900}
+.plan{border:1.5px solid #000;padding:14px;background:#fff}
+.plan svg{display:block;width:100%;height:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #000;font-variant-numeric:tabular-nums}
+th{font-weight:900;font-size:11px;text-transform:uppercase;letter-spacing:.1em}
+td:first-child{font-weight:800}
+.tablewrap{max-height:280px;overflow:auto;border:1.5px solid #000}
+.tablewrap thead th{position:sticky;top:0;background:#fff;border-bottom:2px solid #000}
+button{margin-top:18px;background:#000;color:#fff;border:0;padding:12px 16px;font:inherit;font-weight:900;cursor:pointer;width:100%;border-radius:0}
+button:focus{outline:3px solid #000;outline-offset:2px}
+footer{max-width:1200px;margin:0 auto;padding:0 32px 32px;font-size:12px;color:#444}
+</style>
+</head>
+<body>
+<header>
+  <h1>Separación de cortes para madera curvada</h1>
+  <p>Calcula dónde hacer los cortes (kerf) para que una tabla se doble en curva. Medidas en <strong>mm</strong> y ángulos en <strong>grados</strong>.</p>
+</header>
+
+<main>
+  <div class="form">
+    <h2>Datos</h2>
+
+    <label>Tipo de madera
+      <select id="mat" style="width:100%;margin-top:6px;padding:9px 10px;border:1.5px solid #000;background:#fff;color:#000;font:inherit;font-size:16px;border-radius:0">
+        <option value="mdf">MDF</option>
+        <option value="alistonado">Tablero alistonado</option>
+        <option value="chopo">Contrachapado de chopo</option>
+        <option value="abedul">Contrachapado de abedul</option>
+        <option value="osb">OSB</option>
+        <option value="pino">Pino macizo</option>
+        <option value="roble">Roble macizo</option>
+      </select>
+      <div class="hint">Ajusta el aviso de grosor mínimo. Valores orientativos.</div>
+    </label>
+
+    <label>Radio interior <span class="u">mm</span>
+      <input id="R" type="number" inputmode="decimal" value="100" step="any">
+    </label>
+
+    <label>Ángulo de curvatura <span class="u">°</span>
+      <input id="A" type="number" inputmode="decimal" value="90" step="any">
+    </label>
+
+    <label>Ancho de corte (kerf) <span class="u">mm</span>
+      <input id="w" type="number" inputmode="decimal" value="1.5" step="any">
+      <div class="hint">Lo que mide tu sierra o fresa.</div>
+    </label>
+
+    <label>Grosor de la madera <span class="u">mm</span>
+      <input id="T" type="number" inputmode="decimal" value="18" step="any">
+    </label>
+
+    <label>Grosor restante (sin cortar) <span class="u">mm</span>
+      <input id="t" type="number" inputmode="decimal" value="3" step="any">
+      <div class="hint">La capa que queda entera y hace de bisagra.</div>
+    </label>
+
+    <button class="ghost" id="copy" style="background:#fff;color:#000;border:1.5px solid #000">Copiar medidas</button>
+  </div>
+
+  <div class="res">
+    <h2>Resultados</h2>
+
+    <div class="kpis">
+      <div class="kpi"><small>Cortes</small><b id="kN">–</b><em>número total</em></div>
+      <div class="kpi"><small>Paso</small><b id="kP">–</b><em>mm entre cortes</em></div>
+      <div class="kpi"><small>Ángulo</small><b id="kTh">–</b><em>° por corte</em></div>
+      <div class="kpi"><small>Profundidad</small><b id="kD">–</b><em>mm de corte</em></div>
+      <div class="kpi"><small>Zona</small><b id="kZone">–</b><em>mm de longitud</em></div>
+      <div class="kpi"><small>Cierre</small><b id="kClose">–</b><em>capacidad usada</em></div>
+    </div>
+
+    <div class="msg" id="msg"></div>
+
+    <div class="sec">
+      <h2>Plantilla a escala real (vista superior)</h2>
+      <div class="plan"><svg id="plan" role="img" aria-label="Plantilla de cortes"></svg></div>
+    </div>
+
+    <div class="sec">
+      <h2>Posiciones de corte</h2>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Corte</th><th>Posición desde el inicio (mm)</th></tr></thead>
+          <tbody id="pos"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  Cálculo geométrico. El límite real depende de la madera y su fibra: prueba siempre en un retal antes de cortar la pieza final.
+</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const f = (x, n = 1) => x.toFixed(n).replace('.', ',');
+const MATS = {
+  mdf: { name: 'MDF', minT: 4 },
+  alistonado: { name: 'tablero alistonado', minT: 3 },
+  chopo: { name: 'contrachapado de chopo', minT: 3 },
+  abedul: { name: 'contrachapado de abedul', minT: 3 },
+  osb: { name: 'OSB', minT: 4 },
+  pino: { name: 'pino macizo', minT: 4 },
+  roble: { name: 'roble macizo', minT: 5 }
+};
+let lastText = '';
+
+function calc() {
+  const R = parseFloat($('R').value);
+  const A = parseFloat($('A').value);
+  const w = parseFloat($('w').value);
+  const T = parseFloat($('T').value);
+  const t = parseFloat($('t').value);
+  const msg = $('msg');
+  const vals = [R, A, w, T, t];
+
+  if (vals.some(isNaN) || R <= 0 || A <= 0 || w <= 0 || T <= 0 || t < 0) {
+    msg.innerHTML = '<strong>Introduce valores válidos.</strong> Radio, ángulo, kerf y grosor deben ser mayores que cero.';
+    clear();
+    return;
+  }
+  if (t >= T) {
+    msg.innerHTML = '<strong>El grosor restante debe ser menor que el grosor de la madera.</strong>';
+    clear();
+    return;
+  }
+
+  const d = T - t;                    // profundidad de corte
+  const A_rad = A * Math.PI / 180;
+  const thIdeal = w / d;              // ángulo que cierra exactamente un corte (rad)
+  const N = Math.max(1, Math.ceil(A_rad / thIdeal));
+  const th = A_rad / N;               // ángulo real por corte (rad)
+  const p = w + R * th;              // paso entre cortes
+  const zone = N * p;
+  const close = th / thIdeal * 100;
+
+  $('kN').textContent = N;
+  $('kP').textContent = f(p, 2);
+  $('kTh').textContent = f(th * 180 / Math.PI, 2);
+  $('kD').textContent = f(d, 1);
+  $('kZone').textContent = f(zone, 0);
+  $('kClose').textContent = f(close, 0) + '%';
+
+  const mat = MATS[$('mat').value];
+  let html = t < mat.minT
+    ? '<strong>Grosor restante bajo para ' + mat.name + ' (mínimo orientativo ' + mat.minT + ' mm).</strong> Puede romperse al doblar. Considera dejar más madera entera.'
+    : 'Se usan <strong>' + N + ' cortes</strong> con paso de <strong>' + f(p, 2) + ' mm</strong>. Cada corte se cierra al doblar la madera.';
+  msg.innerHTML = html;
+
+  // Plantilla SVG (mm reales)
+  const W = zone + 45, H = T + 26;
+  let svg = '<svg viewBox="-10 -8 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg">';
+  svg += '<defs><pattern id="h" width="2.5" height="2.5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="2.5" stroke="#000" stroke-width="0.7"/></pattern></defs>';
+  svg += '<rect x="0" y="' + d + '" width="' + zone + '" height="' + t + '" fill="url(#h)"/>';
+  for (let i = 0; i < N; i++) {
+    svg += '<rect x="' + (i * p) + '" y="0" width="' + w + '" height="' + d + '" fill="#000"/>';
+  }
+  svg += '<rect x="0" y="0" width="' + zone + '" height="' + T + '" fill="none" stroke="#000" stroke-width="0.5"/>';
+  svg += '<line x1="' + zone + '" y1="0" x2="' + zone + '" y2="' + d + '" stroke="#000" stroke-width="0.4"/>';
+  svg += '<text x="' + (zone + 3) + '" y="' + (d / 2 + 1.2) + '" font-size="3.4" font-weight="900">d ' + f(d, 1) + '</text>';
+  svg += '<text x="' + (zone + 3) + '" y="' + (d + t / 2 + 1.2) + '" font-size="3.4" font-weight="900">t ' + f(t, 1) + '</text>';
+  svg += '<text x="0" y="' + (T + 7) + '" font-size="3.6" font-weight="900">Paso p = ' + f(p, 2) + ' mm · Kerf w = ' + f(w, 1) + ' mm</text>';
+  svg += '</svg>';
+  $('plan').outerHTML = svg.replace('<svg ', '<svg id="plan" role="img" aria-label="Plantilla de cortes" ');
+
+  // Tabla de posiciones y texto para copiar
+  let rows = '';
+  lastText = 'Corte\tPosición (mm)\n';
+  for (let i = 0; i < N; i++) {
+    const x = i * p;
+    rows += '<tr><td>' + (i + 1) + '</td><td>' + f(x, 2) + '</td></tr>';
+    lastText += (i + 1) + '\t' + f(x, 2) + '\n';
+  }
+  $('pos').innerHTML = rows;
+}
+
+function clear() {
+  ['kN', 'kP', 'kTh', 'kD', 'kZone', 'kClose'].forEach(id => $(id).textContent = '–');
+  $('pos').innerHTML = '';
+  lastText = '';
+}
+
+document.querySelectorAll('input,select').forEach(i => i.addEventListener('input', calc));
+
+$('copy').addEventListener('click', async () => {
+  if (!lastText) return;
+  try {
+    await navigator.clipboard.writeText(lastText);
+    $('copy').textContent = 'Copiado';
+  } catch (e) {
+    $('copy').textContent = 'No se pudo copiar';
+  }
+  setTimeout(() => $('copy').textContent = 'Copiar medidas', 1500);
+});
+
+calc();
+</script>
+</body>
+</html>
