@@ -65,7 +65,7 @@ footer{max-width:1200px;margin:0 auto;padding:0 32px 32px;font-size:12px;color:#
         <option value="pino">Pino macizo</option>
         <option value="roble">Roble macizo</option>
       </select>
-      <div class="hint">Ajusta el aviso de grosor mínimo. Valores orientativos.</div>
+      <div class="hint">Define el grosor restante recomendado. Valores orientativos.</div>
     </label>
 
     <label>Radio interior <span class="u">mm</span>
@@ -83,11 +83,6 @@ footer{max-width:1200px;margin:0 auto;padding:0 32px 32px;font-size:12px;color:#
 
     <label>Grosor de la madera <span class="u">mm</span>
       <input id="T" type="number" inputmode="decimal" value="18" step="any">
-    </label>
-
-    <label>Grosor restante (sin cortar) <span class="u">mm</span>
-      <input id="t" type="number" inputmode="decimal" value="3" step="any">
-      <div class="hint">La capa que queda entera y hace de bisagra.</div>
     </label>
 
     <h2 class="sec">Tablero</h2>
@@ -176,7 +171,8 @@ function calc() {
   const A = parseFloat($('A').value);
   const w = parseFloat($('w').value);
   const T = parseFloat($('T').value);
-  const t = parseFloat($('t').value);
+  const mat = MATS[$('mat').value];
+  const t = mat.minT;
   const L = parseFloat($('L').value);
   const Wb = parseFloat($('Wb').value);
   const offIn = $('off').value.trim() === '' ? null : parseFloat($('off').value);
@@ -213,10 +209,7 @@ function calc() {
   $('kZone').textContent = f(zone, 0);
   $('kClose').textContent = f(close, 0) + '%';
 
-  const mat = MATS[$('mat').value];
-  let html = t < mat.minT
-    ? '<strong>Grosor restante bajo para ' + mat.name + ' (mínimo orientativo ' + mat.minT + ' mm).</strong> Puede romperse al doblar. Considera dejar más madera entera.'
-    : 'Se usan <strong>' + N + ' cortes</strong> con paso de <strong>' + f(p, 2) + ' mm</strong>. Cada corte se cierra al doblar la madera.';
+  let html = 'Grosor restante recomendado para ' + mat.name + ': <strong>' + f(t, 1) + ' mm</strong>. Se usan <strong>' + N + ' cortes</strong> con paso de <strong>' + f(p, 2) + ' mm</strong>. Cada corte se cierra al doblar la madera.';
   if (!fits) {
     html = '<strong>Los cortes no caben en el tablero.</strong> La zona de cortes mide ' + f(extent, 0) +
       ' mm y empieza a ' + f(x0, 0) + ' mm del borde; el tablero mide ' + f(L, 0) + ' mm. Aumenta el largo o cambia el inicio.';
