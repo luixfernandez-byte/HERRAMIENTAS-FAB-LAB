@@ -100,10 +100,19 @@ footer{max-width:1200px;margin:0 auto;padding:0 32px 32px;font-size:12px;color:#
 
     <label>Tipo de patrón
       <select id="pat">
-        <option value="rectas">Líneas rectas alternas</option>
-        <option value="zigzag">Zigzag</option>
-        <option value="ondas">Ondas</option>
-        <option value="panal">Panal (hexágonos)</option>
+        <optgroup label="Una dirección">
+          <option value="rectas">Líneas rectas alternas</option>
+          <option value="escalonado">Escalonado (1/3)</option>
+          <option value="zigzag">Zigzag</option>
+          <option value="ondas">Ondas</option>
+        </optgroup>
+        <optgroup label="Varias direcciones">
+          <option value="panal">Panal (hexágonos)</option>
+          <option value="rombos">Rombos</option>
+          <option value="triangulos">Triángulos</option>
+          <option value="cruces">Cruces</option>
+          <option value="espirales">Espirales</option>
+        </optgroup>
       </select>
       <div class="hint" id="patHint"></div>
     </label>
@@ -179,21 +188,32 @@ const MATS = {
   mdf:    { name: 'MDF',                     lim: 0.006 },
 };
 // k = factor de esfuerzo relativo (menor = más flexible). Valores orientativos.
+// t: 'lin' = filas de cortes; 'tile' = figuras repetidas con puentes.
 const PATS = {
-  rectas: { name: 'líneas rectas',  k: 1.00, preset: { c: 20, b: 3, s: 1.5 },
-            hint: 'El clásico. Dobla en una dirección. Fácil de cortar y predecible.' },
-  zigzag: { name: 'zigzag',         k: 0.80, preset: { c: 20, b: 3, s: 2 },
-            hint: 'Más recorrido de corte por fila: dobla algo más que las rectas.' },
-  ondas:  { name: 'ondas',          k: 0.85, preset: { c: 20, b: 3, s: 2 },
-            hint: 'Como el zigzag pero sin esquinas: reparte mejor la tensión.' },
-  panal:  { name: 'panal',          k: 0.70, preset: { c: 12, b: 1.2, s: 1.5 },
-            hint: 'Hexágonos con puentes en los vértices. Dobla en varias direcciones. El largo de corte es el ancho de cada hexágono.' },
+  rectas:     { name: 'líneas rectas', t: 'lin', k: 1.00, preset: { c: 20, b: 3, s: 1.5 },
+                hint: 'El clásico. Dobla en una dirección. Fácil de cortar y predecible.' },
+  escalonado: { name: 'escalonado', t: 'lin', k: 0.95, preset: { c: 20, b: 3, s: 1.5 },
+                hint: 'Rectas con los puentes desplazados un tercio en cada fila. Reparte la tensión en diagonal.' },
+  zigzag:     { name: 'zigzag', t: 'lin', k: 0.80, preset: { c: 20, b: 3, s: 2 },
+                hint: 'Más recorrido de corte por fila: dobla algo más que las rectas.' },
+  ondas:      { name: 'ondas', t: 'lin', k: 0.85, preset: { c: 20, b: 3, s: 2 },
+                hint: 'Como el zigzag pero sin esquinas: reparte mejor la tensión.' },
+  panal:      { name: 'panal', t: 'tile', k: 0.70, preset: { c: 12, b: 1.2, s: 1.5 },
+                hint: 'Hexágonos con puentes en los vértices. Dobla en varias direcciones. Largo de corte = ancho del hexágono.' },
+  rombos:     { name: 'rombos', t: 'tile', k: 0.75, preset: { c: 14, b: 1.2, s: 1.5 },
+                hint: 'Rombos alargados con puentes en los vértices. Muy flexible y decorativo. Largo de corte = alto del rombo.' },
+  triangulos: { name: 'triángulos', t: 'tile', k: 0.80, preset: { c: 10, b: 1.2, s: 1.5 },
+                hint: 'Triángulos alternos con puentes en los vértices. Dobla en varias direcciones. Largo de corte = lado del triángulo.' },
+  cruces:     { name: 'cruces', t: 'tile', k: 0.85, preset: { c: 14, b: 2, s: 1.5 },
+                hint: 'Cruces intercaladas. Dobla en las dos direcciones. Largo de corte = brazo a brazo; la separación no se usa.' },
+  espirales:  { name: 'espirales', t: 'tile', k: 0.60, preset: { c: 12, b: 2, s: 1.2 },
+                hint: 'Espirales en rejilla. La más flexible y la más frágil; también se usa decorativa. Largo de corte = diámetro; separación = paso entre vueltas.' },
 };
 let last = null;
 
-function rowSegments(Wb, c, b, odd) {
+function rowSegments(Wb, c, b, shift) {
   const P = c + b, segs = [];
-  const base = Wb / 2 + (odd ? P / 2 : 0);
+  const base = Wb / 2 + shift * P;
   const kMin = Math.floor((-base - c) / P), kMax = Math.ceil((Wb - base + c) / P);
   for (let k = kMin; k <= kMax; k++) {
     const m = base + k * P;
@@ -212,7 +232,6 @@ function offsetFn(type, s) {
 }
 
 function clipY(p, q, Wb) {
-  // Recorta el segmento p-q a 0 <= y <= Wb
   let [x1, y1] = p, [x2, y2] = q;
   if ((y1 < 0 && y2 < 0) || (y1 > Wb && y2 > Wb)) return null;
   const at = y => [x1 + (x2 - x1) * (y - y1) / (y2 - y1), y];
@@ -221,35 +240,103 @@ function clipY(p, q, Wb) {
   return Math.hypot(x2 - x1, y2 - y1) > 0.3 ? [[x1, y1], [x2, y2]] : null;
 }
 
+// Contorno cerrado con un puente de ancho b en cada vértice
+function polyEdges(pts, b, Wb, dx, out) {
+  const e = b / 2;
+  for (let v = 0; v < pts.length; v++) {
+    const p = pts[v], q = pts[(v + 1) % pts.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (L - 2 * e < 0.3) continue;
+    const u = [(q[0] - p[0]) / L, (q[1] - p[1]) / L];
+    const seg = clipY([p[0] + u[0] * e + dx, p[1] + u[1] * e], [q[0] - u[0] * e + dx, q[1] - u[1] * e], Wb);
+    if (seg) out.push(seg);
+  }
+}
+
+const shrink = (pts, f) => {
+  const cx = pts.reduce((t, p) => t + p[0], 0) / pts.length, cy = pts.reduce((t, p) => t + p[1], 0) / pts.length;
+  return pts.map(p => [cx + f * (p[0] - cx), cy + f * (p[1] - cy)]);
+};
+const polyShape = (pts, b) => ({ x0: Math.min(...pts.map(p => p[0])), x1: Math.max(...pts.map(p => p[0])),
+  emit: (dx, Wb, out) => polyEdges(pts, b, Wb, dx, out) });
+
+// Figuras repetidas, generadas desde x = 0 hacia la derecha
+function tileShapes(type, zone, Wb, c, b, s) {
+  const out = [], S3 = Math.sqrt(3);
+  if (type === 'panal') {
+    const r = c / 2, Rp = r + s / S3, dx = 1.5 * Rp, dy = S3 * Rp;
+    for (let i = 0; i * dx <= zone + dx; i++)
+      for (let j = -2; j * dy < Wb + 2 * dy; j++) {
+        const cx = r + i * dx, cy = j * dy + (i % 2 ? dy / 2 : 0);
+        out.push(polyShape([0, 1, 2, 3, 4, 5].map(v => [cx + r * Math.cos(v * Math.PI / 3), cy + r * Math.sin(v * Math.PI / 3)]), b));
+      }
+  } else if (type === 'rombos') {
+    const ratio = 0.55, kk = ratio / (2 * Math.sqrt(1 + ratio * ratio)), H = c + s / (2 * kk), W = ratio * H, f = c / H;
+    for (let i = 0; i * W / 2 <= zone + W; i++)
+      for (let j = -2; j * H < Wb + 2 * H; j++) {
+        const cx = W / 2 + i * W / 2, cy = j * H + (i % 2 ? H / 2 : 0);
+        out.push(polyShape(shrink([[cx + W / 2, cy], [cx, cy + H / 2], [cx - W / 2, cy], [cx, cy - H / 2]], f), b));
+      }
+  } else if (type === 'triangulos') {
+    const A = c + s * S3, Hx = A * S3 / 2, f = c / A;
+    for (let i = 0; i * Hx <= zone + Hx; i++) {
+      const sh = i % 2 ? A / 2 : 0, xa = i * Hx, xb = (i + 1) * Hx;
+      for (let j = -2; j * A < Wb + 2 * A; j++) {
+        const y = j * A + sh;
+        out.push(polyShape(shrink([[xa, y], [xa, y + A], [xb, y + A / 2]], f), b));
+        out.push(polyShape(shrink([[xb, y + A / 2], [xb, y + 1.5 * A], [xa, y + A]], f), b));
+      }
+    }
+  } else if (type === 'cruces') {
+    const P = c + b, h = c / 2;
+    for (let i = 0; i * P / 2 <= zone + P; i++)
+      for (let j = -2; j * P < Wb + 2 * P; j++) {
+        const cx = h + i * P / 2, cy = j * P + (i % 2 ? P / 2 : 0);
+        out.push({ x0: cx - h, x1: cx + h, emit: (dx, Wb, o) => {
+          [[[cx - h + dx, cy], [cx + h + dx, cy]], [[cx + dx, cy - h], [cx + dx, cy + h]]].forEach(([p, q]) => {
+            const sg = clipY(p, q, Wb); if (sg) o.push(sg);
+          });
+        } });
+      }
+  } else if (type === 'espirales') {
+    const R = c / 2, P = c + b, pitch = Math.max(s, 0.5);
+    for (let i = 0; i * P * 0.87 <= zone + P; i++)
+      for (let j = -1; j * P < Wb + P; j++) {
+        const cx = R + i * P * 0.87, cy = j * P + (i % 2 ? P / 2 : 0) + P / 2;
+        if (cy - R < 0 || cy + R > Wb) continue;
+        const rot = (i + j) % 2 ? Math.PI : 0;
+        out.push({ x0: cx - R, x1: cx + R, emit: (dx, Wb, o) => {
+          const pts = [], th1 = (R - 0.6) / pitch * 2 * Math.PI;
+          for (let th = 0; th <= th1; th += 0.15) {
+            const r = 0.6 + pitch * th / (2 * Math.PI);
+            pts.push([cx + dx + r * Math.cos(th + rot), cy + r * Math.sin(th + rot)]);
+          }
+          if (pts.length > 1) o.push(pts);
+        } });
+      }
+  }
+  return out;
+}
+
 // Devuelve las líneas de corte (polilíneas) en una zona [x0, x0+zone] × [0, Wb]
 function pattern(type, x0, zone, Wb, c, b, s) {
   const lines = [];
-  if (type === 'panal') {
-    const r = c / 2, Rp = r + s / Math.sqrt(3), dx = 1.5 * Rp, dy = Math.sqrt(3) * Rp;
-    const cols = Math.max(1, Math.floor((zone - 2 * r) / dx + 1e-9) + 1);
-    const cx0 = x0 + (zone - (cols - 1) * dx) / 2;
-    const e = Math.min(b / 2, r / 2 - 0.2);
-    for (let i = 0; i < cols; i++) {
-      const cx = cx0 + i * dx, off = i % 2 ? dy / 2 : 0;
-      for (let j = Math.floor(-r / dy) - 1; j * dy + off - r < Wb + dy; j++) {
-        const cy = j * dy + off;
-        for (let v = 0; v < 6; v++) {
-          const a1 = v * Math.PI / 3, a2 = a1 + Math.PI / 3;
-          const p = [cx + r * Math.cos(a1), cy + r * Math.sin(a1)], q = [cx + r * Math.cos(a2), cy + r * Math.sin(a2)];
-          const u = [(q[0] - p[0]) / r, (q[1] - p[1]) / r];
-          const seg = clipY([p[0] + u[0] * e, p[1] + u[1] * e], [q[0] - u[0] * e, q[1] - u[1] * e], Wb);
-          if (seg) lines.push(seg);
-        }
-      }
-    }
-    return { lines, rows: cols, extent: cols > 0 ? (cols - 1) * dx + 2 * r : 0, start: cx0 - r };
+  if (PATS[type].t === 'tile') {
+    const all = tileShapes(type, zone, Wb, c, b, s);
+    let keep = all.filter(t => t.x0 >= -1e-6 && t.x1 <= zone + 1e-6);
+    if (!keep.length) { const x1 = Math.min(...all.map(t => t.x1)); keep = all.filter(t => t.x1 <= x1 + 1e-6); }
+    const mn = Math.min(...keep.map(t => t.x0)), mx = Math.max(...keep.map(t => t.x1));
+    const dx = x0 + (zone - (mx - mn)) / 2 - mn;
+    keep.forEach(t => t.emit(dx, Wb, lines));
+    const cols = new Set(keep.map(t => Math.round((t.x0 + t.x1) * 50))).size;
+    return { lines, rows: cols, extent: mx - mn, start: mn + dx };
   }
   const N = Math.max(2, Math.ceil(zone / s) + 1);
   const off = offsetFn(type, s);
   for (let i = 0; i < N; i++) {
     const x = x0 + (zone - (N - 1) * s) / 2 + i * s;
-    rowSegments(Wb, c, b, i % 2 === 1).forEach(([a, z]) => {
-      if (type === 'rectas') { lines.push([[x, a], [x, z]]); return; }
+    const shift = type === 'escalonado' ? (i % 3) / 3 : (i % 2) / 2;
+    rowSegments(Wb, c, b, shift).forEach(([a, z]) => {
+      if (type === 'rectas' || type === 'escalonado') { lines.push([[x, a], [x, z]]); return; }
       const pts = [], n = Math.max(2, Math.ceil((z - a) / 0.5));
       for (let t = 0; t <= n; t++) { const y = a + (z - a) * t / n; pts.push([x + off(y), y]); }
       lines.push(pts);
@@ -295,7 +382,7 @@ function calc() {
 
   $('kZ').textContent = f(Z, 0);
   $('kN').textContent = P.rows;
-  $('kNl').textContent = type === 'panal' ? 'columnas de hexágonos' : 'líneas de corte';
+  $('kNl').textContent = pat.t === 'tile' ? 'columnas de figuras' : 'líneas de corte';
   $('kPhi').textContent = f(phi * 180 / Math.PI, 2);
   $('kCuts').textContent = P.lines.length;
   $('kLen').textContent = f(len / 1000, 1);
@@ -304,10 +391,11 @@ function calc() {
 
   const warn = [];
   if (s - k < 0.8) warn.push('Queda menos de 0,8 mm de madera entre cortes: el láser puede quemarla o romperla.');
-  if (b < T * (type === 'panal' ? 0.3 : 0.6)) warn.push('Puente muy corto para este grosor: la bisagra puede partirse.');
-  if (type !== 'panal' && c < 3 * b) warn.push('Cortes cortos respecto al puente: la bisagra quedará rígida.');
-  if (type === 'panal' && c / 2 - b < 1) warn.push('Hexágonos demasiado pequeños para ese puente: apenas habrá corte.');
-  if (type === 'panal' && P.extent > Z * 1.3) warn.push('La zona es pequeña para estos hexágonos: reduce el largo de corte.');
+  if (b < T * (pat.t === 'tile' ? 0.3 : 0.6)) warn.push('Puente muy corto para este grosor: la bisagra puede partirse.');
+  if (pat.t === 'lin' && c < 3 * b) warn.push('Cortes cortos respecto al puente: la bisagra quedará rígida.');
+  if (pat.t === 'tile' && c / 2 - b < 1) warn.push('Figuras demasiado pequeñas para ese puente: apenas habrá corte.');
+  if (pat.t === 'tile' && P.extent > Z * 1.3) warn.push('La zona es pequeña para estas figuras: reduce el largo de corte.');
+  if (type === 'espirales' && s - k < 0.8) warn.push('Paso entre vueltas muy pequeño: la espiral se quemará.');
   if (T > 6) warn.push('Por encima de 6 mm el living hinge funciona mal; mejor curvado por kerf (CNC).');
 
   let html;
@@ -353,7 +441,7 @@ function drawBoard(L, Wb, lines, x0, Z, fits) {
 
 // Detalle (muestra del patrón a escala, con el ancho real del kerf)
 function drawDetail(type, c, b, s, k) {
-  const W = type === 'panal' ? c * 3 : Math.max(s * 12, 30), H = type === 'panal' ? c * 2.2 : W * 0.6;
+  const tile = PATS[type].t === 'tile', W = tile ? c * 4 : Math.max(s * 12, 30), H = W * 0.6;
   const fs = W * 0.032, sw = fs * 0.08;
   const svg = $('detail');
   svg.setAttribute('viewBox', (-fs) + ' ' + (-fs * 2.5) + ' ' + (W + fs * 2) + ' ' + (H + fs * 3.5));
@@ -361,8 +449,8 @@ function drawDetail(type, c, b, s, k) {
   let o = '<defs><clipPath id="dc"><rect x="0" y="0" width="' + W + '" height="' + H + '"/></clipPath></defs>';
   o += '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="#f2f2f2"/>';
   o += '<path clip-path="url(#dc)" d="' + P.lines.map(l => pathD(l)).join(' ') + '" fill="none" stroke="#000" stroke-width="' + Math.max(k, sw) + '" stroke-linecap="butt"/>';
-  const lab = type === 'panal'
-    ? 'hexágono ' + f(c, 1) + ' · puente ' + f(b, 1) + ' · separación ' + f(s, 2) + ' mm'
+  const lab = tile
+    ? 'figura ' + f(c, 1) + ' · puente ' + f(b, 1) + ' · separación ' + f(s, 2) + ' mm'
     : 'corte ' + f(c, 1) + ' · puente ' + f(b, 1) + ' · separación ' + f(s, 2) + ' mm';
   o += '<text x="0" y="' + (-fs * 0.9) + '" font-size="' + fs + '" font-weight="900">' + lab + '</text>';
   svg.innerHTML = o;
@@ -474,7 +562,7 @@ $('testBtn').addEventListener('click', () => { const t = makeTest(); if (t) down
 function applyPreset() {
   const p = PATS[$('pat').value].preset, T = parseFloat($('T').value) || 3;
   $('c').value = p.c;
-  $('b').value = $('pat').value === 'panal' ? p.b : Math.max(p.b, Math.round(T * 0.7 * 10) / 10);
+  $('b').value = PATS[$('pat').value].t === 'tile' ? p.b : Math.max(p.b, Math.round(T * 0.7 * 10) / 10);
   $('s').value = Math.max(p.s, Math.round(T * 0.5 * 10) / 10);
 }
 $('rec').addEventListener('click', () => { applyPreset(); calc(); });
